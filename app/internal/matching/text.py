@@ -6,6 +6,8 @@ import unicodedata
 _CENSORED = re.compile(r"\w[-*]+\w")
 _ROLE_SUFFIX = re.compile(r"\s+-\s+")
 _SUBTITLE = re.compile(r"\s+-\s+|:\s")
+# "(The Hunger Games)", "[Dramatized Adaptation]" at the end of a title
+_TRAILING_NOTE = re.compile(r"\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$")
 
 
 def norm(text: str | None) -> str:
@@ -22,13 +24,22 @@ def norm(text: str | None) -> str:
 
 
 def core_title(title: str | None) -> str:
-    """Title without its subtitle.
+    """Title without its subtitle or a note in brackets at the end.
 
     'Yesteryear: A GMA Book Club Pick' -> 'Yesteryear'
     'Harry Potter ... - Gesprochen von Rufus Beck' -> 'Harry Potter ...'
+    'Sunrise on the Reaping (The Hunger Games)' -> 'Sunrise on the Reaping'
+
+    Audible often adds the series in brackets, and releases word that part
+    differently ("(A Hunger Games Novel)") or leave it out.
     """
     title = title or ""
-    return _SUBTITLE.split(title, maxsplit=1)[0].strip() or title
+    core = _SUBTITLE.split(title, maxsplit=1)[0].strip() or title
+    while True:
+        shorter = _TRAILING_NOTE.sub("", core).strip()
+        if not shorter or shorter == core:
+            return core
+        core = shorter
 
 
 def person(name: str | None) -> str:

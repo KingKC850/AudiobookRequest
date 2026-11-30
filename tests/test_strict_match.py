@@ -111,6 +111,36 @@ def test_subtitle_accents_and_censored_words() -> None:
     assert query_title("My Friend's Book: A Novel") == "My Book"
 
 
+def test_series_in_brackets_is_not_part_of_the_title() -> None:
+    # Audible: "Sunrise on the Reaping (The Hunger Games)"; the release words
+    # the bracket differently
+    book = _book(
+        "Sunrise on the Reaping (The Hunger Games)",
+        ["Suzanne Collins"],
+        ["Jefferson White"],
+    )
+    release = _torrent(
+        "Suzanne Collins - Sunrise on the Reaping (A Hunger Games Novel)"
+    )
+    plain = _torrent("Sunrise on the Reaping by Suzanne Collins")
+    other = _torrent("Suzanne Collins - The Hunger Games")
+    # both match; the one with fewer extra words comes first
+    assert strict_matches(book, [other, release, plain]) == [plain, release]
+    assert core_title("Sunrise on the Reaping (The Hunger Games)") == (
+        "Sunrise on the Reaping"
+    )
+    assert query_title("Sunrise on the Reaping (The Hunger Games)") == (
+        "Sunrise on the Reaping"
+    )
+    assert core_title("Carl (Part 1 of 2) [Dramatized Adaptation]") == "Carl"
+    # brackets that are the whole title, or not at the end, are kept
+    assert core_title("(Untitled)") == "(Untitled)"
+    assert core_title("(Don't Fear) The Reaper") == "(Don't Fear) The Reaper"
+    # a release that carries the exact Audible wording still comes first
+    exact = _torrent("Sunrise on the Reaping (The Hunger Games) - Suzanne Collins")
+    assert strict_matches(book, [release, exact])[0] == exact
+
+
 def test_other_narrator_is_a_different_edition() -> None:
     book = _book("Dune", ["Frank Herbert"], ["Scott Brick"])
     other = _torrent("Frank Herbert - Dune", narrators=["Simon Vance"])
