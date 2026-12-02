@@ -170,6 +170,31 @@ def test_library_index_matching() -> None:
     assert not index.owns("B999", "Dune Messiah", ["Frank Herbert"])
 
 
+def test_library_index_other_edition() -> None:
+    """The release was ripped from another Audible edition: its files carry that
+    edition's id, Audiobookshelf took it from the tags and added "(Unabridged)"
+    to the title. The requested edition must still count as owned."""
+    index = LibraryIndex()
+    index.load(
+        [
+            ("B0D6PCZ98M", "Sunrise on the Reaping (Unabridged)", "Suzanne Collins"),
+            (
+                "B0OTHER",
+                "Mistborn: The Final Empire [Dramatized Adaptation]",
+                "Brandon Sanderson",
+            ),
+        ]
+    )
+    assert index.owns(
+        "B0D6P455PH", "Sunrise on the Reaping (The Hunger Games)", ["Suzanne Collins"]
+    )
+    assert index.owns("B0D6P455PH", "Sunrise on the Reaping", ["Suzanne Collins"])
+    assert not index.owns("B0D6P455PH", "Sunrise on the Reaping", ["Someone Else"])
+    assert index.owns("B1", "Mistborn: The Final Empire", ["Brandon Sanderson"])
+    # a note never stands in for the subtitle
+    assert not index.owns("B2", "Mistborn: Secret History", ["Brandon Sanderson"])
+
+
 def test_search_language_filter() -> None:
     def product(asin: str, language: str | None) -> AudibleProduct:
         return AudibleProduct(

@@ -23,6 +23,20 @@ def norm(text: str | None) -> str:
     return f" {' '.join(text.split())} "
 
 
+def without_notes(title: str | None) -> str:
+    """Title without notes in brackets at the end, subtitle kept.
+
+    'Sunrise on the Reaping (Unabridged)' -> 'Sunrise on the Reaping'
+    'Mistborn: The Final Empire [Dramatized Adaptation]' -> 'Mistborn: The Final Empire'
+    """
+    title = (title or "").strip()
+    while True:
+        shorter = _TRAILING_NOTE.sub("", title).strip()
+        if not shorter or shorter == title:
+            return title
+        title = shorter
+
+
 def core_title(title: str | None) -> str:
     """Title without its subtitle or a note in brackets at the end.
 
