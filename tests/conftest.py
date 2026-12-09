@@ -38,6 +38,7 @@ from app.internal.audible.similar import sims_cache
 from app.internal.audiobookshelf.config import abs_config
 from app.internal.auth.authentication import create_user
 from app.internal.auth.config import auth_config
+from app.internal.auth.emails import user_emails
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import oidc_config
 from app.internal.chaptarr.config import chaptarr_config
@@ -77,6 +78,7 @@ def _flush_caches() -> None:
     chaptarr_config.flush()
     download_backend_config.flush()
     oidc_config.flush()
+    user_emails.flush()
     prowlarr_config.flush()
     quality_config.flush()
     indexer_configuration_cache.flush()

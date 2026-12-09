@@ -19,6 +19,7 @@ from app.internal.auth.authentication import (
     create_user,
 )
 from app.internal.auth.config import auth_config
+from app.internal.auth.emails import clean_email, user_emails
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import InvalidOIDCConfiguration, oidc_config
 from app.internal.models import GroupEnum, User
@@ -154,6 +155,18 @@ async def login_oidc(
 
     session.add(user)
     session.commit()
+
+    # Keep the user's email address, so notifications can be sent to them. It
+    # is only there when the scope asks for it ("email"). A sign-in without the
+    # claim leaves a stored address alone.
+    if "email" in userinfo:
+        email = clean_email(cast(object, userinfo.get("email")))  # pyright: ignore[reportUnknownMemberType]
+        if user_emails.put(session, username, email):
+            logger.info(
+                "Updated the user's email address from OIDC",
+                username=censor(username),
+                has_email=email is not None,
+            )
 
     expires_in: int = (
         body.expires_in or auth_config.get_access_token_expiry_minutes(session) * 60

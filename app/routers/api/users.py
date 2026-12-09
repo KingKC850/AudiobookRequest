@@ -10,6 +10,7 @@ from app.internal.auth.authentication import (
     create_user,
     raise_for_invalid_password,
 )
+from app.internal.auth.emails import user_emails
 from app.internal.models import GroupEnum, User
 from app.util.db import get_session
 
@@ -241,4 +242,5 @@ def delete_user(
         )
 
     session.delete(user)
+    user_emails.forget(session, username)
     session.commit()

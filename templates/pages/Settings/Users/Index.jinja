@@ -1,6 +1,7 @@
 {#def
     user: DetailedUser,
     users: Sequence[User],
+    emails: dict[str, str] = {},
     is_oidc: bool,
 #}
 
@@ -58,6 +59,6 @@
     </button>
 </form>
 
-<Settings.Users.List user={{ user }} users={{ users }} />
+<Settings.Users.List user={{ user }} users={{ users }} emails={{ emails }} />
 
 </SettingsLayout>

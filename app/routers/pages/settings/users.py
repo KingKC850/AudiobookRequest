@@ -5,6 +5,7 @@ from sqlmodel import Session, select
 
 from app.internal.auth.authentication import ABRAuth, DetailedUser
 from app.internal.auth.config import auth_config
+from app.internal.auth.emails import user_emails
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.models import GroupEnum, User
 from app.routers.api.users import (
@@ -39,6 +40,7 @@ def read_users(
         "Settings.Users.Index",
         user=admin_user,
         users=users,
+        emails=user_emails.all(session),
         is_oidc=is_oidc,
     )
 
@@ -80,6 +82,7 @@ def create_new_user(
         "success",
         user=admin_user,
         users=users,
+        emails=user_emails.all(session),
     )
 
 
@@ -102,6 +105,7 @@ def delete_user(
         "success",
         user=admin_user,
         users=users,
+        emails=user_emails.all(session),
     )
 
 
@@ -146,4 +150,5 @@ def update_user(
         "success",
         user=admin_user,
         users=users,
+        emails=user_emails.all(session),
     )

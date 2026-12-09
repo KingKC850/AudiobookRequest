@@ -89,9 +89,13 @@
         <p class="flex flex-col text-xs opacity-60">
             Possible event variables:
             <span class="font-mono">
-                eventType, eventUser, eventUserExtraData, joinedUsers, joinedUsersExtraData,
+                eventType, eventUser, eventUserExtraData, eventUserEmail, joinedUsers, joinedUsersExtraData,
+                joinedUsersEmail,
                 bookTitle, bookAuthors, bookCover, bookNarrators, bookASIN,
                 torrentInfoHash, sourceSizeMB, sourceTitle, indexerName, sourceProtocol
+            </span>
+            <span class="mt-1">
+                The email variables hold the address each requester signs in with (see Settings, Users). joinedUsersEmail lists them separated by commas. A user variable with nothing to fill it is left empty.
             </span>
             <span class="mt-1">Failed fulfillment event additionally has:</span>
             <span class="font-mono">errorStatus, errorReason</span>

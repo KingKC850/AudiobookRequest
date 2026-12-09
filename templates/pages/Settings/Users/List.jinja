@@ -1,6 +1,7 @@
 {#def
     user: DetailedUser,
     users: Sequence[User],
+    emails: dict[str, str] = {},
 #}
 
 <div id="user-list" class="pt-4 border-t border-base-200">
@@ -15,6 +16,7 @@
         <span class="font-bold">Admin:</span> <span>Can manage users and settings.</span>
         <span class="mt-4 font-bold">Note:</span> <span>Extra data changes are updated automatically when input is not
         focused anymore. The data can be used for some notes or in notification messages as a variable.</span>
+        <span class="mt-4 font-bold">Email:</span> <span>Comes from the sign-in provider (the OIDC <span class="font-mono">email</span> claim) and is refreshed each time the user signs in. It is empty until their next sign-in, and for users who sign in with a password. Notifications can use it as <span class="font-mono">{eventUserEmail}</span> and <span class="font-mono">{joinedUsersEmail}</span>; for a user without one, an address typed into Extra Data is used instead.</span>
     </div>
     <div class="max-h-120 overflow-x-auto">
         <table class="table table-pin-rows">
@@ -27,6 +29,9 @@
                     </th>
                     <th>
                         Group
+                    </th>
+                    <th>
+                        Email
                     </th>
                     <th>
                         Extra Data
@@ -74,6 +79,13 @@
                                     </option>
                                 {% endif %}
                             </select>
+                        </td>
+                        <td class="text-sm">
+                            {% if emails.get(u.username) %}
+                                {{ emails.get(u.username) }}
+                            {% else %}
+                                <span class="opacity-40">none</span>
+                            {% endif %}
                         </td>
                         <td>
                             <input type="text"

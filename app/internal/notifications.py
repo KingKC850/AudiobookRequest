@@ -3,6 +3,7 @@ import json
 from aiohttp import ClientSession, InvalidUrlClientError
 from sqlmodel import Session, select
 
+from app.internal.auth.emails import user_emails
 from app.internal.models import (
     Audiobook,
     EventEnum,
@@ -18,6 +19,16 @@ from app.util.log import logger
 PLACEHOLDER_COVER_URL = "https://picsum.photos/id/24/500/500"
 
 
+# Filled from the users behind an event. Emptied when there is nothing to put
+# in, so a template never sends the bare variable name as if it were a value.
+_USER_VARIABLES = (
+    "eventUserExtraData",
+    "joinedUsersExtraData",
+    "eventUserEmail",
+    "joinedUsersEmail",
+)
+
+
 def _replace_variables(
     template: str,
     /,
@@ -28,35 +39,57 @@ def _replace_variables(
     book_cover: str | None = None,
     event_type: str | None = None,
     other_replacements: dict[str, str] | None = None,
+    emails: dict[str, str] | None = None,
+    escape_json: bool = False,
 ):
+    """
+    emails: address per username, see `user_emails.resolve`.
+    escape_json: the template is JSON, so a value must not break out of the
+    string it is pasted into (a double quote in a book title, for example).
+    """
     if other_replacements is None:
         other_replacements = {}
+    if emails is None:
+        emails = {}
+
+    def put(key: str, value: str) -> None:
+        nonlocal template
+        if escape_json:
+            value = json.dumps(value, ensure_ascii=False)[1:-1]
+        template = template.replace(f"{{{key}}}", value)
+
     if users:
         user = users[0]
-        template = template.replace("{eventUser}", user.username)
+        put("eventUser", user.username)
         if user.extra_data:
-            template = template.replace("{eventUserExtraData}", user.extra_data)
-        joined = ", ".join([u.username for u in users])
-        template = template.replace("{joinedUsers}", joined)
+            put("eventUserExtraData", user.extra_data)
+        put("joinedUsers", ", ".join([u.username for u in users]))
         joined_extra = ", ".join([u.extra_data for u in users if u.extra_data])
         if joined_extra:
-            template = template.replace("{joinedUsersExtraData}", joined_extra)
+            put("joinedUsersExtraData", joined_extra)
+        if user.username in emails:
+            put("eventUserEmail", emails[user.username])
+        # no space after the comma: the list is often part of a URL
+        joined_emails = ",".join(
+            dict.fromkeys(emails[u.username] for u in users if u.username in emails)
+        )
+        if joined_emails:
+            put("joinedUsersEmail", joined_emails)
+    for key in _USER_VARIABLES:
+        put(key, "")
 
     if book_title:
-        template = template.replace("{bookTitle}", book_title)
+        put("bookTitle", book_title)
     if book_authors:
-        template = template.replace("{bookAuthors}", book_authors)
+        put("bookAuthors", book_authors)
     if book_narrators:
-        template = template.replace("{bookNarrators}", book_narrators)
-    if book_cover:
-        template = template.replace("{bookCover}", book_cover)
-    else:
-        template = template.replace("{bookCover}", PLACEHOLDER_COVER_URL)
+        put("bookNarrators", book_narrators)
+    put("bookCover", book_cover or PLACEHOLDER_COVER_URL)
     if event_type:
-        template = template.replace("{eventType}", event_type)
+        put("eventType", event_type)
 
     for key, value in other_replacements.items():
-        template = template.replace(f"{{{key}}}", value)
+        put(key, value)
 
     return template
 
@@ -124,6 +157,8 @@ async def send_notification(
         book_cover=book_cover,
         event_type=notification.event.value,
         other_replacements=other_replacements,
+        emails=user_emails.resolve(session, requesters or []),
+        escape_json=notification.body_type == NotificationBodyTypeEnum.json,
     )
 
     if notification.body_type == NotificationBodyTypeEnum.json:
@@ -184,6 +219,7 @@ async def send_manual_notification(
     book: ManualBookRequest,
     requester: User | None = None,
     other_replacements: dict[str, str] | None = None,
+    emails: dict[str, str] | None = None,
 ):
     """Send a notification for manual book requests"""
     if other_replacements is None:
@@ -200,6 +236,8 @@ async def send_manual_notification(
             book_narrators=book_narrators,
             event_type=notification.event.value,
             other_replacements=other_replacements,
+            emails=emails,
+            escape_json=notification.body_type == NotificationBodyTypeEnum.json,
         )
 
         if notification.body_type == NotificationBodyTypeEnum.json:
@@ -238,10 +276,12 @@ async def send_all_manual_notifications(
                 Notification.event == event_type, Notification.enabled
             )
         ).all()
+        emails = user_emails.resolve(session, [user] if user else [])
         for notif in notifications:
             await send_manual_notification(
                 notification=notif,
                 book=book_request,
                 requester=user,
                 other_replacements=other_replacements,
+                emails=emails,
             )

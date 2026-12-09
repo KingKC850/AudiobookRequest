@@ -195,11 +195,16 @@ async def start_download(
             manual_book_request.fulfilled = True
             session.add(manual_book_request)
             session.commit()
-            await send_all_manual_notifications(
-                EventEnum.on_fulfilled,
-                manual_book_request,
-                additional_replacements,
-            )
+            try:
+                await send_all_manual_notifications(
+                    EventEnum.on_fulfilled,
+                    manual_book_request,
+                    additional_replacements,
+                )
+            except Exception as e:
+                logger.error(
+                    "Failed to send fulfillment notification", guid=guid, error=str(e)
+                )
         else:
             same_books = session.exec(
                 select(Audiobook).where(Audiobook.asin == asin_or_uuid)
@@ -209,11 +214,18 @@ async def start_download(
                 session.add(b)
             session.commit()
 
-            await send_all_notifications(
-                EventEnum.on_fulfilled,
-                asin_or_uuid,
-                additional_replacements,
-            )
+            # The download has started. A notification that cannot be sent must
+            # not turn that into an error.
+            try:
+                await send_all_notifications(
+                    EventEnum.on_fulfilled,
+                    asin_or_uuid,
+                    additional_replacements,
+                )
+            except Exception as e:
+                logger.error(
+                    "Failed to send fulfillment notification", guid=guid, error=str(e)
+                )
 
         return response
 
