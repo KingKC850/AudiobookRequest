@@ -25,13 +25,10 @@
                     <th>
                     </th>
                     <th>
-                        Username
+                        Username and email
                     </th>
                     <th>
                         Group
-                    </th>
-                    <th>
-                        Email
                     </th>
                     <th>
                         Extra Data
@@ -48,12 +45,23 @@
                             {{ loop.index }}
                         </th>
                         <td>
-                            {{ u.username }}
+                            <div>
+                                {{ u.username }}
+                            </div>
+                            {% if emails.get(u.username) %}
+                                <div class="text-xs opacity-60 break-all">
+                                    {{ emails.get(u.username) }}
+                                </div>
+                            {% else %}
+                                <div class="text-xs opacity-40">
+                                    no email
+                                </div>
+                            {% endif %}
                         </td>
                         <td>
                             <select id="select-group"
                                     name="group"
-                                    class="select w-full"
+                                    class="select w-full min-w-36"
                                     required
                                     {% if u.root %}disabled{% endif %}
                                     hx-patch="{{ base_url }}/settings/users/hx-update/{{ u.username }}"
@@ -79,13 +87,6 @@
                                     </option>
                                 {% endif %}
                             </select>
-                        </td>
-                        <td class="text-sm">
-                            {% if emails.get(u.username) %}
-                                {{ emails.get(u.username) }}
-                            {% else %}
-                                <span class="opacity-40">none</span>
-                            {% endif %}
                         </td>
                         <td>
                             <input type="text"
