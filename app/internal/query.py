@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -24,6 +25,7 @@ from app.internal.prowlarr.prowlarr import (
 from app.internal.prowlarr.util import prowlarr_config
 from app.internal.ranking.download_ranking import rank_sources
 from app.internal.retry.state import GrabInfo, retry_config
+from app.internal.sources.parts import can_split, split_into_parts
 from app.util.db import get_session
 from app.util.log import logger
 
@@ -51,6 +53,28 @@ class QueryResult(pydantic.BaseModel):
     @property
     def ok(self) -> bool:
         return self.state == "ok"
+
+
+_part_tasks: set[asyncio.Task[None]] = set()
+
+
+async def _search_parts(asins: list[str]) -> None:
+    with next(get_session()) as session:
+        delay = retry_config.get_delay_seconds(session)
+    for index, asin in enumerate(asins):
+        if index:
+            await asyncio.sleep(delay)
+        try:
+            await background_start_query(asin, auto_download=True)
+        except Exception as e:
+            logger.error("Parts: search failed", asin=asin, error=str(e))
+
+
+def _search_parts_later(asins: list[str]) -> None:
+    """Searches the parts a book was split into, one after the other."""
+    task = asyncio.create_task(_search_parts(asins))
+    _part_tasks.add(task)
+    task.add_done_callback(_part_tasks.discard)
 
 
 async def query_sources(
@@ -138,6 +162,17 @@ async def query_sources(
                 retry_config.record_attempt(
                     session, asin_or_uuid, title, f"no match: {note}"
                 )
+                if isinstance(book, Audiobook) and can_split(book):
+                    part_ids = await split_into_parts(session, client_session, book)
+                    if part_ids:
+                        _search_parts_later(part_ids)
+                        raise HTTPException(
+                            status_code=404,
+                            detail=(
+                                "No complete release, so its "
+                                + f"{len(part_ids)} parts were requested instead"
+                            ),
+                        )
                 if pick.strict:
                     raise HTTPException(
                         status_code=404,

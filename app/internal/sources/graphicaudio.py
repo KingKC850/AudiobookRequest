@@ -60,6 +60,7 @@ class StorePart(BaseModel):
     url: str
     sku: str
     series: str | None = None
+    series_url: str | None = None
     sequence: str | None = None
     title: str
     part: int = 1
@@ -164,12 +165,15 @@ def parse_product(page: str, url: str) -> StorePart | None:
     if not sku or not title_tag:
         return None
 
-    series = sequence = None
+    series = sequence = series_url = None
     series_tag = re.search(
-        r'class="series-name".*?<span[^>]*>(.*?)</span>', page, re.DOTALL
+        r'class="series-name".*?(?:<a href="([^"]+)"[^>]*>\s*)?<span[^>]*>(.*?)</span>',
+        page,
+        re.DOTALL,
     )
     if series_tag:
-        series = _clean(series_tag.group(1)) or None
+        series = _clean(series_tag.group(2)) or None
+        series_url = series_tag.group(1) or None
     episode = re.search(r'class="episode-name">(.*?)</div>', page, re.DOTALL)
     if episode:
         text = _clean(episode.group(1)).replace("Episode number", "").strip()
@@ -212,6 +216,7 @@ def parse_product(page: str, url: str) -> StorePart | None:
         url=url,
         sku=sku.group(1),
         series=series,
+        series_url=series_url,
         sequence=sequence,
         title=name,
         part=part,
@@ -259,8 +264,98 @@ def to_book(parts: list[StorePart]) -> StoreBook:
             isbns=[p.isbn for p in parts if p.isbn],
             cast=first.cast,
             part_urls=[p.url for p in parts],
+            series_id=series_id(first.series_url),
         ),
     )
+
+
+DRAMATIZED_NOTE = "[Dramatized Adaptation]"
+_SERIES_URL = re.compile(r"/our-productions/series/([a-z0-9-]+)/([a-z0-9-]+)\.html")
+SERIES_PREFIX = "ga-series-"
+
+
+def series_id(url: str | None) -> str | None:
+    """The store's series page as a watch list id:
+    .../our-productions/series/s-z/stormlight-archive.html
+    -> ga-series-s-z--stormlight-archive"""
+    m = _SERIES_URL.search(url or "")
+    if not m:
+        return None
+    return f"{SERIES_PREFIX}{m.group(1)}--{m.group(2)}"
+
+
+def series_url(series: str) -> str | None:
+    if not series.startswith(SERIES_PREFIX) or "--" not in series:
+        return None
+    bucket, slug = series.removeprefix(SERIES_PREFIX).split("--", 1)
+    if not re.fullmatch(r"[a-z0-9-]+", bucket) or not re.fullmatch(r"[a-z0-9-]+", slug):
+        return None
+    return f"{BASE_URL}/our-productions/series/{bucket}/{slug}.html"
+
+
+def part_sequence(part: StorePart) -> str | None:
+    """Where a part sits in its series: part 2 of book 3 is 3.02. The two
+    digits keep a part apart from a novella numbered 3.5."""
+    if not part.sequence:
+        return None
+    if part.parts > 1:
+        return f"{part.sequence}.{part.part:02d}"
+    return part.sequence
+
+
+def part_title(part: StorePart) -> str:
+    if part.parts > 1:
+        return f"{part.title} ({part.part} of {part.parts}) {DRAMATIZED_NOTE}"
+    return f"{part.title} {DRAMATIZED_NOTE}"
+
+
+def part_id(part: StorePart) -> str:
+    """A part's own id: its product code (ga-stormlight0101). A book sold in one
+    piece has the same id as in search results."""
+    return make_id("graphicaudio", part.sku)
+
+
+def part_info(part: StorePart) -> SourceInfo:
+    whole = make_id("graphicaudio", book_key(part.sku, part.parts))
+    return SourceInfo(
+        source="graphicaudio",
+        url=part.url,
+        store_key=part.sku,
+        publisher=PUBLISHER,
+        series=part.series,
+        sequence=part.sequence,
+        parts=part.parts,
+        isbns=[part.isbn] if part.isbn else [],
+        cast=part.cast,
+        part_urls=[part.url],
+        part=part.part if part.parts > 1 else None,
+        parent=whole if part.parts > 1 else None,
+        series_id=series_id(part.series_url),
+    )
+
+
+async def fetch_parts(
+    client_session: ClientSession, urls: list[str]
+) -> list[StorePart]:
+    gate = asyncio.Semaphore(CONCURRENCY)
+    found = await asyncio.gather(*[_part(client_session, u, gate) for u in urls])
+    return [p for p in found if p]
+
+
+async def list_series(
+    client_session: ClientSession, series: str
+) -> tuple[str | None, list[StorePart]]:
+    """Every part of every book on a store series page, and the series name."""
+    url = series_url(series)
+    if not url:
+        return None, []
+    page = await _get(client_session, url)
+    if not page:
+        return None, []
+    title = re.search(r"<title>([^<]+)", page)
+    name = _clean(title.group(1)).split(" - ")[0] if title else None
+    parts = await fetch_parts(client_session, parse_search(page))
+    return name, parts
 
 
 async def _get(client_session: ClientSession, url: str) -> str | None:

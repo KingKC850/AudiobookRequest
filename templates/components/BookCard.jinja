@@ -99,7 +99,7 @@
         <div class="text-xs line-clamp-1 opacity-80"
              title="Only sold in the {{ book.source_label }} store{% if book.source_details.parts > 1 %}, in {{ book.source_details.parts }} parts{% endif %}">
             <span class="badge badge-xs badge-accent">{{ book.source_label }}</span>
-            {% if book.source_details.series %}
+            {% if book.source_details.series and not book.series %}
                 {{ book.source_details.series }}{% if book.source_details.sequence %} #{{ book.source_details.sequence }}{% endif %}
             {% endif %}
         </div>

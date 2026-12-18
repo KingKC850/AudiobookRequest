@@ -17,6 +17,7 @@ from app.internal.audible.search import SearchSort, search_audible_books
 from app.internal.audible.types import audible_region_type
 from app.internal.matching.text import norm, surnames, without_notes
 from app.internal.models import Audiobook
+from app.internal.series.memo import SeriesRef, remember
 from app.internal.sources import graphicaudio, persist, soundbooth
 from app.internal.sources.ids import AUDIBLE_PUBLISHERS, Source, is_store_id
 from app.internal.sources.info import SourceInfo
@@ -178,6 +179,19 @@ async def search_source(
             # Audible sells this one too: request it under its ASIN.
             continue
         kept.append(book)
+
+    for book in kept:
+        details = infos.get(book.asin)
+        if details and details.series_id and details.series:
+            # links the card to the store series, which can be watched
+            remember(
+                book.asin,
+                SeriesRef(
+                    asin=details.series_id,
+                    title=details.series,
+                    sequence=details.sequence,
+                ),
+            )
 
     persist.save(
         session,

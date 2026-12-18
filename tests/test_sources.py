@@ -28,7 +28,7 @@ from app.internal.sources.ids import (
     source_of,
 )
 from app.internal.sources.info import SourceInfo
-from tests.http import as_dict, json_list
+from tests.http import as_dict, as_list, json_list, json_object
 
 # Cut down from the real product page of The Way of Kings 1 of 5.
 GA_PART_PAGE = """
@@ -493,3 +493,223 @@ def test_mam_style_graphicaudio_release() -> None:
     assert len(matches) == 1
     assert matches[0].book_metadata.narrators == ["GraphicAudio"]
     assert matches[0].title == "The Way of Kings"
+
+
+# -- books in parts, and GraphicAudio series ----------------------------------
+GA_SERIES = "ga-series-s-z--stormlight-archive"
+GA_SERIES_URL = (
+    "https://www.graphicaudio.net/our-productions/series/s-z/stormlight-archive.html"
+)
+
+
+def _part(
+    sequence: int, part: int, parts: int, released: bool = True
+) -> graphicaudio.StorePart:
+    titles = {1: "The Way of Kings", 2: "Words of Radiance"}
+    when = (
+        datetime(2016, 3, 21, tzinfo=UTC)
+        if released
+        else datetime(2099, 1, 1, tzinfo=UTC)
+    )
+    return graphicaudio.StorePart(
+        url=f"https://www.graphicaudio.net/stormlight-{sequence}-{part}-of-{parts}.html",
+        sku=f"STORMLIGHT{sequence:02d}{part:02d}",
+        series="Stormlight Archive",
+        series_url=GA_SERIES_URL,
+        sequence=str(sequence),
+        title=titles[sequence],
+        part=part,
+        parts=parts,
+        authors=["Brandon Sanderson"],
+        cast=["Dylan Lynch"],
+        isbn=f"97816488{sequence:02d}{part:03d}",
+        release_date=when,
+        runtime_min=420,
+    )
+
+
+def _whole_way_of_kings(db: Session) -> Audiobook:
+    parts = [_part(1, n, 5) for n in range(1, 6)]
+    persist.save(
+        db,
+        {
+            "ga-stormlight01": SourceInfo(
+                source="graphicaudio",
+                url=parts[0].url,
+                store_key="STORMLIGHT01",
+                publisher="GraphicAudio",
+                series="Stormlight Archive",
+                sequence="1",
+                parts=5,
+                isbns=[p.isbn or "" for p in parts],
+                part_urls=[p.url for p in parts],
+                series_id=GA_SERIES,
+            )
+        },
+    )
+    book = _book(
+        "ga-stormlight01",
+        "The Way of Kings [Dramatized Adaptation]",
+        ["Brandon Sanderson"],
+        ["Full Cast"],
+    )
+    db.add(book)
+    db.commit()
+    return book
+
+
+def test_ga_series_id() -> None:
+    assert graphicaudio.series_id(GA_SERIES_URL) == GA_SERIES
+    assert graphicaudio.series_url(GA_SERIES) == GA_SERIES_URL
+    part = _part(1, 2, 5)
+    assert graphicaudio.part_id(part) == "ga-stormlight0102"
+    assert graphicaudio.part_sequence(part) == "1.02"
+    assert graphicaudio.part_title(part) == (
+        "The Way of Kings (2 of 5) [Dramatized Adaptation]"
+    )
+    details = graphicaudio.part_info(part)
+    assert details.parent == "ga-stormlight01" and details.part == 2
+
+
+def test_book_without_a_whole_release_is_asked_for_in_parts(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlmodel import select
+
+    from app.internal.models import AudiobookRequest
+    from app.internal.sources import parts as source_parts
+
+    book = _whole_way_of_kings(db)
+    db.add(AudiobookRequest(asin=book.asin, user_username="trusted"))
+    db.commit()
+    assert source_parts.can_split(book)
+
+    async def fetch(
+        client_session: ClientSession, urls: list[str]
+    ) -> list[graphicaudio.StorePart]:
+        _ = client_session
+        assert len(urls) == 5
+        return [_part(1, n, 5) for n in range(1, 6)]
+
+    monkeypatch.setattr(graphicaudio, "fetch_parts", fetch)
+
+    async def run() -> list[str]:
+        async with ClientSession() as client_session:
+            return await source_parts.split_into_parts(db, client_session, book)
+
+    import asyncio
+
+    asked = asyncio.run(run())
+    assert asked == [f"ga-stormlight01{n:02d}" for n in range(1, 6)]
+    requested = {
+        (r.asin, r.user_username)
+        for r in db.exec(select(AudiobookRequest)).all()
+        if r.asin.startswith("ga-")
+    }
+    assert requested == {(a, "trusted") for a in asked}
+    part = db.get(Audiobook, "ga-stormlight0103")
+    assert part is not None
+    assert part.title == "The Way of Kings (3 of 5) [Dramatized Adaptation]"
+    stored = info.get("ga-stormlight0103")
+    assert stored is not None and stored.parent == "ga-stormlight01"
+    # a part is not split again
+    assert not source_parts.can_split(part)
+
+
+def test_complete_series_release_without_author() -> None:
+    book = _book(
+        "ga-stormlight01",
+        "The Way of Kings [Dramatized Adaptation]",
+        ["Brandon Sanderson"],
+        ["Full Cast"],
+    )
+    found = strict_matches(
+        book,
+        [_torrent("The Way of Kings Complete 1-5 Series, Graphic Audio")],
+    )
+    assert _titles(found) == ["The Way of Kings Complete 1-5 Series, Graphic Audio"]
+
+
+def test_part_release_with_only_a_part_label() -> None:
+    part = _book(
+        "ga-stormlight0102",
+        "The Way of Kings (2 of 5) [Dramatized Adaptation]",
+        ["Brandon Sanderson"],
+        ["Full Cast"],
+    )
+    releases: list[ProwlarrSource] = [
+        _torrent("Brandon Sanderson - The Way of Kings (Part 2 of 5)"),
+        _torrent("Brandon Sanderson - The Way of Kings (Part 3 of 5)"),
+        # a narrated edition says who reads it: not this one
+        _torrent(
+            "Brandon Sanderson - The Way of Kings (Part 2 of 5)",
+            narrators=["Michael Kramer"],
+        ),
+    ]
+    found = strict_matches(part, releases)
+    assert _titles(found) == ["Brandon Sanderson - The Way of Kings (Part 2 of 5)"]
+    assert not found[0].book_metadata.narrators
+
+
+def test_watching_a_graphicaudio_series(
+    db: Session,
+    trusted_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.internal.library.index import library_index
+    from app.internal.series import job
+
+    started: list[str] = []
+
+    async def no_search(asin: str, auto_download: bool) -> None:
+        _ = auto_download
+        started.append(asin)
+
+    async def listing(
+        client_session: ClientSession, series: str
+    ) -> tuple[str | None, list[graphicaudio.StorePart]]:
+        _ = client_session
+        assert series == GA_SERIES
+        return "Stormlight Archive", [
+            *(_part(1, n, 5) for n in range(1, 6)),
+            _part(2, 1, 3),
+            _part(2, 2, 3),
+            _part(2, 3, 3, released=False),
+        ]
+
+    monkeypatch.setattr(job, "background_start_query", no_search)
+    monkeypatch.setattr(graphicaudio, "list_series", listing)
+    library_index.clear()
+
+    # the whole first book is already asked for, so its parts are had
+    from app.internal.models import AudiobookRequest
+
+    book = _whole_way_of_kings(db)
+    db.add(AudiobookRequest(asin=book.asin, user_username="trusted"))
+    db.commit()
+
+    response = trusted_client.post(
+        f"/api/series/{GA_SERIES}/watch", json={"mode": "fill"}
+    )
+    assert response.status_code == 200, response.text
+    view = json_object(response)
+    plan = as_dict(view["plan"])
+    assert [as_dict(b)["asin"] for b in as_list(plan["request"])] == [
+        "ga-stormlight0201",
+        "ga-stormlight0202",
+    ]
+    assert [as_dict(b)["asin"] for b in as_list(plan["upcoming"])] == [
+        "ga-stormlight0203"
+    ]
+
+    assert trusted_client.post(f"/api/series/{GA_SERIES}/confirm").status_code == 200
+    db.expire_all()
+    stored = db.get(Audiobook, "ga-stormlight0202")
+    assert stored is not None
+    assert stored.title == "Words of Radiance (2 of 3) [Dramatized Adaptation]"
+    # the part details were kept with the request
+    persist.reset()
+    persist.load(db)
+    details = info.get("ga-stormlight0202")
+    assert details is not None and details.parent == "ga-stormlight02"
+    library_index.clear()

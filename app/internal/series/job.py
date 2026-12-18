@@ -32,6 +32,8 @@ from app.internal.series.config import (
     series_config,
 )
 from app.internal.series.plan import SeriesPlan, build_plan
+from app.internal.sources import info as source_info
+from app.internal.sources import persist
 from app.util.db import get_session
 from app.util.log import logger
 
@@ -74,26 +76,40 @@ def plan_for(
 ) -> SeriesPlan:
     """What the watch list would do with this series right now."""
     asins = [b.asin for b in info.books]
+    # a part of a store book also counts as had when its whole book is
+    parents = {
+        b.asin: details.parent
+        for b in info.books
+        if (details := source_info.get(b.asin)) and details.parent
+    }
+    ids = [*asins, *set(parents.values())]
     fulfilled = set(
         session.exec(
             select(Audiobook.asin).where(
-                col(Audiobook.asin).in_(asins), col(Audiobook.fulfilled)
+                col(Audiobook.asin).in_(ids), col(Audiobook.fulfilled)
             )
         ).all()
     )
     asked = set(
         session.exec(
-            select(AudiobookRequest.asin).where(col(AudiobookRequest.asin).in_(asins))
+            select(AudiobookRequest.asin).where(col(AudiobookRequest.asin).in_(ids))
         ).all()
     )
 
     def in_library(book: SeriesBook) -> bool:
-        return book.asin in fulfilled or library_index.owns(
-            book.asin, book.title, book.authors
+        if book.asin in fulfilled or parents.get(book.asin) in fulfilled:
+            return True
+        details = source_info.get(book.asin)
+        return library_index.owns(
+            book.asin,
+            book.title,
+            book.authors,
+            isbns=details.isbns if details else None,
+            dramatized=details is not None and details.source == "graphicaudio",
         )
 
     def requested(book: SeriesBook) -> bool:
-        return book.asin in asked
+        return book.asin in asked or parents.get(book.asin) in asked
 
     return build_plan(
         info.books,
@@ -114,6 +130,8 @@ def request_books(
     a request was actually added for."""
     if not books:
         return []
+    # store parts listed by the series view: keep their details from now on
+    persist.save_pending(session, [b.asin for b in books])
     _ = upsert_books(session, [b.to_audiobook() for b in books])
     existing = set(
         session.exec(

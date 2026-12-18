@@ -116,8 +116,8 @@ class SeriesInfo(BaseModel):
     title: str
     region: str
     books: list[SeriesBook]
-    source: Literal["relationships", "search"]
-    """How the list was put together."""
+    source: Literal["relationships", "search", "store"]
+    """How the list was put together. "store": a publisher's own store."""
 
     @property
     def cover_image(self) -> str | None:
@@ -269,6 +269,54 @@ async def _by_search(
     return list(books.values())
 
 
+async def _store_series(
+    client_session: ClientSession,
+    series_asin: str,
+    region: audible_region_type,
+    title_hint: str | None,
+) -> SeriesInfo | None:
+    """A GraphicAudio series, listed from its page in the GraphicAudio store.
+    Every part of a book sold in parts is a book of its own here, numbered
+    3.01, 3.02 ... so parts that come out later are asked for as they appear."""
+    from app.internal.sources import graphicaudio, info
+
+    try:
+        name, parts = await graphicaudio.list_series(client_session, series_asin)
+    except Exception as e:
+        logger.error(
+            "Series: GraphicAudio store failed", series=series_asin, error=str(e)
+        )
+        return None
+    books: list[SeriesBook] = []
+    for part in parts:
+        book_id = graphicaudio.part_id(part)
+        info.pending[book_id] = graphicaudio.part_info(part)
+        books.append(
+            SeriesBook(
+                asin=book_id,
+                title=graphicaudio.part_title(part),
+                authors=part.authors,
+                narrators=["Full Cast", *part.cast[:3]],
+                cover_image=part.cover,
+                release_date=part.release_date or datetime(1970, 1, 1, tzinfo=UTC),
+                runtime_length_min=part.runtime_min,
+                language="english",
+                sequence=graphicaudio.part_sequence(part),
+            )
+        )
+    if not books:
+        logger.warning("Series: no books in the store", series=series_asin)
+        return None
+    logger.info("Series listed", series=series_asin, books=len(books), source="store")
+    return SeriesInfo(
+        asin=series_asin,
+        title=name or title_hint or "Series",
+        region=region,
+        books=sorted(books, key=_sort_key),
+        source="store",
+    )
+
+
 async def get_series(
     client_session: ClientSession,
     series_asin: str,
@@ -283,6 +331,12 @@ async def get_series(
     hit = _cache.get(key)
     if hit and not force and time.time() - hit[0] < SERIES_TTL:
         return hit[1]
+
+    if series_asin.startswith("ga-series-"):
+        info = await _store_series(client_session, series_asin, region, title_hint)
+        if info is not None:
+            _cache[key] = (time.time(), info)
+        return info
 
     title: str | None = None
     books: list[SeriesBook] = []

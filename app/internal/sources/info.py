@@ -27,12 +27,21 @@ class SourceInfo(BaseModel):
     cast: list[str] = []
     """Full cast, as the store lists it. The book's narrators are the first few."""
     part_urls: list[str] = []
+    part: int | None = None
+    """Set on one part of a book the store sells in parts."""
+    parent: str | None = None
+    """The whole book a part belongs to (ga-stormlight01 for ga-stormlight0101)."""
+    series_id: str | None = None
+    """The store's series, as the watch list knows it (ga-series-...)."""
 
 
 memo: dict[str, SourceInfo] = {}
+"""Saved: books that were searched for or requested."""
+pending: dict[str, SourceInfo] = {}
+"""Not saved: parts listed by a series view, until one is requested."""
 
 
 def get(book_id: str | None) -> SourceInfo | None:
     if not book_id:
         return None
-    return memo.get(book_id)
+    return memo.get(book_id) or pending.get(book_id)

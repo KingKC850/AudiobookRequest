@@ -48,7 +48,13 @@ def save(session: Session, entries: dict[str, SourceInfo]) -> None:
     session.commit()
 
 
+def save_pending(session: Session, book_ids: list[str]) -> None:
+    """Keeps the details of listed parts once they are requested."""
+    save(session, {i: info.pending[i] for i in book_ids if i in info.pending})
+
+
 def reset() -> None:
     """For tests: forget everything, load again on next use."""
     info.memo.clear()
+    info.pending.clear()
     _state["loaded"] = False

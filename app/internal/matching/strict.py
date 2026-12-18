@@ -56,6 +56,7 @@ _DRAMATIZED_RELEASE = (
     " graphicaudio ",
     " graphic audio ",
 )
+_GRAPHICAUDIO = (" graphicaudio ", " graphic audio ")
 
 
 def book_is_dramatized(book: Book) -> bool:
@@ -117,12 +118,26 @@ def strict_matches(
         hay = norm(" ".join([source.title, *meta.authors, *meta.narrators]))
         if not title_re.search(hay):
             continue
-        if not any(f" {a} " in hay for a in authors):
-            continue
         says_dramatized = any(m in hay for m in _DRAMATIZED_RELEASE)
-        if dramatized != says_dramatized:
+        says_graphicaudio = any(m in hay for m in _GRAPHICAUDIO)
+        release_parts = parts_named(source.title)
+        # "The Way of Kings Complete 1-5 Series, Graphic Audio": GraphicAudio
+        # names its own productions, so the title stands in for the author.
+        if not any(f" {a} " in hay for a in authors) and not (
+            dramatized and says_graphicaudio
+        ):
             continue
-        if not _parts_ok(wanted_parts, parts_named(source.title)):
+        # Trackers often list the parts of a GraphicAudio book as "The Way of
+        # Kings (Part 2 of 5)" with nothing else to go by. The exact part label
+        # is taken as enough, as long as no narrator is named for the release.
+        part_label_only = bool(
+            wanted_parts and release_parts == wanted_parts and not meta.narrators
+        )
+        if dramatized and not says_dramatized and not part_label_only:
+            continue
+        if not dramatized and says_dramatized:
+            continue
+        if not _parts_ok(wanted_parts, release_parts):
             continue
 
         release_narrators = surnames(meta.narrators)

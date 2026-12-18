@@ -148,7 +148,16 @@ class Audiobook(BaseSQLModel, table=True):
     @property
     def series(self) -> SeriesRef | None:
         """The series the book is part of, if a search has told us."""
-        return series_of(self.asin)
+        ref = series_of(self.asin)
+        if ref is None:
+            details = source_info.get(self.asin)
+            if details and details.series_id and details.series:
+                ref = SeriesRef(
+                    asin=details.series_id,
+                    title=details.series,
+                    sequence=details.sequence,
+                )
+        return ref
 
 
 class AudiobookWithRequests(BaseModel):
