@@ -62,6 +62,8 @@ from app.internal.retry.state import retry_config
 from app.internal.series import audible as series_audible
 from app.internal.series import memo as series_memo
 from app.internal.series.config import series_config
+from app.internal.sources import graphicaudio, soundbooth
+from app.internal.sources import persist as source_persist
 from app.util.db import engine
 from tests.constants import ASIN, FULFILLED_ASIN, MANUAL_ID
 
@@ -93,6 +95,9 @@ def _flush_caches() -> None:
     search_suggestions_cache.clear()
     sims_cache.clear()
     MamIndexer.results.clear()
+    source_persist.reset()
+    graphicaudio.clear_caches()
+    soundbooth.clear_caches()
 
 
 def _seed() -> None:

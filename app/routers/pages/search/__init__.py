@@ -10,6 +10,7 @@ from app.internal.auth.authentication import ABRAuth, DetailedUser
 from app.internal.models import GroupEnum
 from app.internal.prowlarr.util import prowlarr_config
 from app.internal.ranking.quality import quality_config
+from app.internal.sources.ids import SOURCE_LABELS, Source
 from app.routers.api.search import search_books
 from app.routers.api.search import search_suggestions as api_search_suggestions
 from app.util.connection import get_connection
@@ -38,6 +39,7 @@ async def read_search(
     author: str | None = None,
     narrator: str | None = None,
     sort: SearchSort = "relevance",
+    source: Source = "audible",
 ):
     if region is None:
         region = get_region_from_settings()
@@ -54,6 +56,7 @@ async def read_search(
             author=author,
             narrator=narrator,
             sort=sort,
+            source=source,
         )
 
         prowlarr_configured = prowlarr_config.is_valid(session)
@@ -67,6 +70,8 @@ async def read_search(
             narrator_term=narrator or "",
             sort=sort,
             sort_labels=SORT_LABELS,
+            source=source,
+            source_labels=SOURCE_LABELS,
             searched=bool(query or title or author or narrator),
             search_results=results,
             selected_region=region,

@@ -9,6 +9,7 @@ from sqlmodel import Session
 from app.internal.matching.config import match_config
 from app.internal.matching.strict import (
     Book,
+    book_is_dramatized,
     person,
     query_title,
     strict_matches,
@@ -75,9 +76,19 @@ async def _fallback_search(
     if not title:
         return AutoPick(strict=True, note="no usable title for a fallback search")
 
-    narrators = [person(n) for n in book.narrators if person(n)]
+    dramatized = book_is_dramatized(book)
+    # a dramatization is found by saying so, not by a cast member's name
+    narrators = [] if dramatized else [person(n) for n in book.narrators if person(n)]
     authors = surnames(book.authors)
     min_seeders = quality_config.get_min_seeders(session)
+
+    if dramatized:
+        query = f"{title} graphicaudio"
+        ranked = await _search(session, client_session, book, query, force_refresh)
+        matches = strict_matches(book, ranked, min_seeders=min_seeders)
+        if matches:
+            return AutoPick(source=matches[0], strict=True, query=query)
+        await asyncio.sleep(FALLBACK_QUERY_DELAY_SECONDS)
 
     # a) title + narrator: the query itself filters by narrator
     if narrators:

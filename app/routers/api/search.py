@@ -7,7 +7,6 @@ from sqlmodel import Session
 from app.internal.audible.search import (
     SearchSort,
     get_search_suggestions,
-    search_audible_books,
     upsert_books,
 )
 from app.internal.audible.types import (
@@ -19,6 +18,8 @@ from app.internal.audiobookshelf.client import abs_mark_downloaded_flags
 from app.internal.auth.authentication import AnyAuth, DetailedUser
 from app.internal.models import AudiobookWithRequests
 from app.internal.series.config import series_config
+from app.internal.sources.ids import Source
+from app.internal.sources.search import search_source
 from app.util.connection import get_connection
 from app.util.db import get_session
 
@@ -52,15 +53,26 @@ async def search_books(
     sort: Annotated[
         SearchSort, Query(description="Order of the results.")
     ] = "relevance",
+    source: Annotated[
+        Source,
+        Query(
+            description=(
+                "Where to search. graphicaudio and soundbooth search the "
+                "publisher's own store and its titles on Audible."
+            )
+        ),
+    ] = "audible",
 ):
     if region is None:
         region = get_region_from_settings()
     if audible_regions.get(region) is None:
         raise HTTPException(status_code=400, detail="Invalid region")
     if query or title or author or narrator:
-        results = await search_audible_books(
-            client_session=client_session,
-            query=query or "",
+        results = await search_source(
+            session,
+            client_session,
+            source,
+            query or "",
             num_results=num_results,
             page=page,
             audible_region=region,

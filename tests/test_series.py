@@ -595,9 +595,9 @@ def test_search_page_shows_filters_and_series_link(
         parsed = AudibleProduct.model_validate(PRODUCTS[0])
         return [parsed.to_audiobook()]
 
-    import app.routers.api.search as api_search
+    import app.internal.sources.search as source_search
 
-    monkeypatch.setattr(api_search, "search_audible_books", fake_search)
+    monkeypatch.setattr(source_search, "search_audible_books", fake_search)
     page = admin_client.get("/search?author=Ann+Author&sort=newest")
     assert page.status_code == 200
     assert seen["author"] == "Ann Author" and seen["sort"] == "newest"

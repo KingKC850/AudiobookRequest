@@ -23,6 +23,7 @@ from app.internal.models import (
     User,
 )
 from app.internal.retry.state import RetryRecord, retry_config
+from app.internal.sources import persist
 
 Stage = Literal["pending", "searching", "downloading", "library", "declined"]
 STAGES: tuple[Stage, ...] = (
@@ -121,6 +122,7 @@ def _auto_usernames(session: Session) -> set[str]:
 
 def get_rows(session: Session, username: str | None = None) -> list[StageRow]:
     """Every requested book with its stage. With a username, only that user's."""
+    persist.ensure_loaded(session)
     auto_users = _auto_usernames(session)
     approved = retry_config.get_approved(session)
     state = retry_config.get_state(session)

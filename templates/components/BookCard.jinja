@@ -17,8 +17,8 @@
                  src="{{ book.cover_image }}"
                  alt="{{ book.title }}"
                  title="Click to enlarge"
-                 onclick="bookCoverModal{{ book.asin }}.showModal()" />
-            <dialog id="bookCoverModal{{ book.asin }}" class="modal book-cover-modal">
+                 onclick="document.getElementById('bookCoverModal{{ book.dom_id }}').showModal()" />
+            <dialog id="bookCoverModal{{ book.dom_id }}" class="modal book-cover-modal">
                 <div class="modal-box">
                     <img src="{{ book.cover_image }}" alt="{{ book.title }}" />
                 </div>
@@ -56,7 +56,14 @@
         </button>
     </div>
     <!-- Book Info -->
-    {% if book.asin %}
+    {% if book.source_details and book.source_details.url %}
+        <a class="text-sm text-primary font-bold pt-1 line-clamp-2"
+           title="{{ book.title }} (open in the {{ book.source_label }} store)"
+           target="_blank"
+           href="{{ book.source_details.url }}">
+            {{ book.title }}
+        </a>
+    {% elif book.asin %}
         <a class="text-sm text-primary font-bold pt-1 line-clamp-2"
            title="{{ book.title }}"
            target="_blank"
@@ -88,6 +95,15 @@
             <span class="opacity-60">+{{ book.authors | length - 2 }} more</span>
         {% endif %}
     </div>
+    {% if book.source_details %}
+        <div class="text-xs line-clamp-1 opacity-80"
+             title="Only sold in the {{ book.source_label }} store{% if book.source_details.parts > 1 %}, in {{ book.source_details.parts }} parts{% endif %}">
+            <span class="badge badge-xs badge-accent">{{ book.source_label }}</span>
+            {% if book.source_details.series %}
+                {{ book.source_details.series }}{% if book.source_details.sequence %} #{{ book.source_details.sequence }}{% endif %}
+            {% endif %}
+        </div>
+    {% endif %}
     {% if book.series %}
         <a class="text-xs line-clamp-1 link link-hover opacity-80"
            title="Open the series: {{ book.series.label }}"

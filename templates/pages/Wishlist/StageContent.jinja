@@ -268,7 +268,8 @@
                     {% endif %}
                     {% if is_admin %}
                         {% if row.stage == "pending" %}
-                            <button class="btn btn-sm" onclick="declineModal{{ book.asin }}.showModal()">
+                            <button class="btn btn-sm"
+                                    onclick="document.getElementById('declineModal{{ book.dom_id }}').showModal()">
                                 Decline
                             </button>
                             <button class="btn btn-sm btn-primary"
@@ -302,7 +303,8 @@
                                    title="Pick a release by hand"
                                    href="{{ base_url }}/wishlist/sources/{{ book.asin }}">Sources</a>
                             {% endif %}
-                            <button class="btn btn-sm" onclick="declineModal{{ book.asin }}.showModal()">
+                            <button class="btn btn-sm"
+                                    onclick="document.getElementById('declineModal{{ book.dom_id }}').showModal()">
                                 Decline
                             </button>
                         {% elif row.stage == "downloading" %}
@@ -345,7 +347,7 @@
                     {% endif %}
                 </div>
                 {% if is_admin and (row.stage == "pending" or row.stage == "searching") %}
-                    <dialog id="declineModal{{ book.asin }}"
+                    <dialog id="declineModal{{ book.dom_id }}"
                             class="modal"
                             aria-labelledby="decline-title-{{ book.asin }}">
                         <div class="modal-box max-w-2xl">

@@ -11,6 +11,8 @@ from sqlmodel.main import Relationship
 
 from app.internal.library.index import library_index
 from app.internal.series.memo import SeriesRef, series_of
+from app.internal.sources import info as source_info
+from app.internal.sources.ids import SOURCE_LABELS, is_dramatized, source_of
 
 
 class BaseSQLModel(SQLModel):
@@ -104,7 +106,44 @@ class Audiobook(BaseSQLModel, table=True):
     @property
     def in_library(self) -> bool:
         """The book is already in the Audiobookshelf library, requested or not."""
-        return library_index.owns(self.asin, self.title, self.authors)
+        details = source_info.get(self.asin)
+        return library_index.owns(
+            self.asin,
+            self.title,
+            self.authors,
+            isbns=details.isbns if details else None,
+            dramatized=self.dramatized,
+        )
+
+    @computed_field
+    @property
+    def source(self) -> str:
+        """audible, or the store a book only sold there came from
+        (graphicaudio, soundbooth). See app/internal/sources/ids.py."""
+        return source_of(self.asin)
+
+    @computed_field
+    @property
+    def source_details(self) -> source_info.SourceInfo | None:
+        """Store page, ISBNs, series and publisher of a store book."""
+        return source_info.get(self.asin)
+
+    @property
+    def source_label(self) -> str:
+        return SOURCE_LABELS.get(source_of(self.asin), "")
+
+    @property
+    def dramatized(self) -> bool:
+        """A full cast production: matched and filed apart from the narrated edition."""
+        details = source_info.get(self.asin)
+        return source_of(self.asin) == "graphicaudio" or is_dramatized(
+            self.title, self.subtitle, details.publisher if details else None
+        )
+
+    @property
+    def dom_id(self) -> str:
+        """The id, safe to use in an HTML id or a JavaScript name."""
+        return "".join(c if c.isalnum() else "_" for c in self.asin)
 
     @property
     def series(self) -> SeriesRef | None:

@@ -16,6 +16,7 @@ from app.internal.audiobookshelf.config import abs_config
 from app.internal.library.index import library_index
 from app.internal.models import Audiobook
 from app.internal.retry.state import retry_config
+from app.internal.sources import persist
 from app.util.connection import USER_AGENT
 from app.util.db import get_session
 from app.util.log import logger
@@ -25,6 +26,8 @@ class _Metadata(BaseModel):
     title: str | None = None
     authorName: str | None = None
     asin: str | None = None
+    isbn: str | None = None
+    publisher: str | None = None
 
 
 class _Media(BaseModel):
@@ -48,6 +51,8 @@ async def refresh_library_index(
     session: Session, client_session: ClientSession
 ) -> bool:
     """Lists the whole Audiobookshelf library. Returns False if that failed."""
+    # store books are matched by their ISBNs, which live in the Config table
+    persist.ensure_loaded(session)
     if not library_check_available(session):
         library_index.clear()
         return False
@@ -76,7 +81,13 @@ async def refresh_library_index(
 
     library_index.load(
         [
-            (i.media.metadata.asin, i.media.metadata.title, i.media.metadata.authorName)
+            (
+                i.media.metadata.asin,
+                i.media.metadata.title,
+                i.media.metadata.authorName,
+                i.media.metadata.isbn,
+                i.media.metadata.publisher,
+            )
             for i in payload.results
         ]
     )
@@ -92,7 +103,7 @@ def sync_owned(session: Session) -> int:
 
     marked = 0
     for book in session.exec(select(Audiobook).where(not_(Audiobook.fulfilled))).all():
-        if library_index.owns(book.asin, book.title, book.authors):
+        if book.in_library:
             book.fulfilled = True
             session.add(book)
             marked += 1
@@ -111,11 +122,7 @@ def sync_owned(session: Session) -> int:
         books = session.exec(
             select(Audiobook).where(col(Audiobook.asin).in_(waiting))
         ).all()
-        arrived = [
-            b.asin
-            for b in books
-            if b.fulfilled and library_index.owns(b.asin, b.title, b.authors)
-        ]
+        arrived = [b.asin for b in books if b.fulfilled and b.in_library]
         if arrived:
             retry_config.mark_in_library(session, *arrived)
             logger.info("Library index: downloads arrived", asins=arrived)

@@ -16,6 +16,7 @@ from app.internal.audible.types import (
 )
 from app.internal.models import Audiobook
 from app.internal.series.config import series_config
+from app.internal.sources.ids import is_store_id
 from app.util.log import logger
 
 
@@ -78,7 +79,7 @@ async def list_similar_audible_books(
         try:
             # Find seed book to derive authors
             seed = session.get(Audiobook, asin)
-            if not seed:
+            if not seed and not is_store_id(asin):
                 try:
                     seed = await get_single_book(client_session, asin, audible_region)
                 except Exception as e:

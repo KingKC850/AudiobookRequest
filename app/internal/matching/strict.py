@@ -8,6 +8,13 @@ from, but not for a download nobody reviews.
 A strict match requires the release to contain BOTH the whole core title as a
 phrase and the surname of one of the authors. A release that names a different
 narrator than the requested one is a different edition and never matches.
+
+Dramatized (full cast) productions such as GraphicAudio's are their own
+edition: a request for one only matches a release that says it is dramatized
+(narrators are not compared, casts are listed too unevenly), and a request for
+the narrated edition never matches a release that says it is GraphicAudio or a
+dramatization. A title sold in parts ("Warbreaker (1 of 3)") only matches a
+release of that same part; a whole book never matches a release of one part.
 """
 
 import re
@@ -22,9 +29,11 @@ from app.internal.matching.text import (
     title_regex,
 )
 from app.internal.models import Audiobook, ManualBookRequest, ProwlarrSource
+from app.internal.sources.ids import is_dramatized, parts_named
 
 __all__ = [
     "Book",
+    "book_is_dramatized",
     "core_title",
     "norm",
     "person",
@@ -37,6 +46,30 @@ __all__ = [
 type Book = Audiobook | ManualBookRequest
 
 _BY = re.compile(r"\s+by\s+")
+# Says a release is a dramatization. "Full cast" alone is not enough here:
+# plenty of narrated editions are read by several people.
+_DRAMATIZED_RELEASE = (
+    " dramatized ",
+    " dramatised ",
+    " graphicaudio ",
+    " graphic audio ",
+)
+
+
+def book_is_dramatized(book: Book) -> bool:
+    if isinstance(book, Audiobook):
+        return book.dramatized
+    return is_dramatized(book.title, book.subtitle)
+
+
+def _parts_ok(wanted: set[tuple[int, int]], found: set[tuple[int, int]]) -> bool:
+    if wanted:
+        return found == wanted
+    if not found:
+        return True
+    # a whole book: only a release holding every part of it
+    total = max(m for _, m in found)
+    return {n for n, m in found if m == total} == set(range(1, total + 1))
 
 
 def strict_matches(
@@ -59,7 +92,10 @@ def strict_matches(
     title_re = title_regex(book.title)
     full_re = full_title_regex(book.title)
     authors = surnames(book.authors)
-    narrators = surnames(book.narrators)
+    dramatized = book_is_dramatized(book)
+    # a cast list says nothing reliable about which production a release is
+    narrators = [] if dramatized else surnames(book.narrators)
+    wanted_parts = parts_named(book.title)
     if not title or title_re is None or not authors:
         return []
 
@@ -70,6 +106,11 @@ def strict_matches(
         if not title_re.search(hay):
             continue
         if not any(f" {a} " in hay for a in authors):
+            continue
+        says_dramatized = any(m in hay for m in _DRAMATIZED_RELEASE)
+        if dramatized != says_dramatized:
+            continue
+        if not _parts_ok(wanted_parts, parts_named(source.title)):
             continue
 
         release_narrators = surnames(meta.narrators)

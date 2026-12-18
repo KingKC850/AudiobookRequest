@@ -65,6 +65,7 @@ class CacheQuery(BaseModel, frozen=True):
     narrator: str = ""
     sort: str = "relevance"
     language_filter: bool = True
+    publisher: str = ""
 
 
 class CacheResult[T](BaseModel, frozen=True):
@@ -170,6 +171,7 @@ async def search_audible_books(
     narrator: str | None = None,
     sort: SearchSort = "relevance",
     language_filter: bool = True,
+    publisher: str | None = None,
 ) -> list[Audiobook]:
     """
     https://audible.readthedocs.io/en/latest/misc/external_api.html#get--1.0-catalog-products
@@ -179,7 +181,8 @@ async def search_audible_books(
 
     `query` searches everything at once. `title`, `author` and `narrator` each
     narrow the search to that field, and can be combined with `query` or used
-    without it.
+    without it. `publisher` keeps only that publisher's titles (GraphicAudio,
+    Soundbooth Theater).
     """
     if audible_region is None:
         audible_region = get_region_from_settings()
@@ -187,6 +190,7 @@ async def search_audible_books(
     title = (title or "").strip()
     author = (author or "").strip()
     narrator = (narrator or "").strip()
+    publisher = (publisher or "").strip()
     if not (query or title or author or narrator):
         return []
     cache_key = CacheQuery(
@@ -199,6 +203,7 @@ async def search_audible_books(
         narrator=narrator,
         sort=sort,
         language_filter=language_filter,
+        publisher=publisher,
     )
     cache_result = search_cache.get(cache_key)
 
@@ -222,6 +227,8 @@ async def search_audible_books(
         params["author"] = author
     if narrator:
         params["narrator"] = narrator
+    if publisher:
+        params["publisher"] = publisher
 
     try:
         async with client_session.get(

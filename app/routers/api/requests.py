@@ -43,6 +43,7 @@ from app.internal.prowlarr.util import ProwlarrMisconfigured, prowlarr_config
 from app.internal.query import QueryResult, background_start_query, query_sources
 from app.internal.ranking.quality import quality_config
 from app.internal.retry.manual import record_manual_grab
+from app.internal.sources.ids import is_store_id
 from app.util.censor import censor
 from app.util.connection import get_connection
 from app.util.db import get_session
@@ -135,6 +136,12 @@ async def create_request(
         raise HTTPException(status_code=400, detail="Invalid region")
 
     book = session.get(Audiobook, asin_or_uuid)
+    if not book and is_store_id(asin_or_uuid):
+        # Store books are only known once a search has listed them.
+        raise HTTPException(
+            status_code=404,
+            detail="Book not found. Search for it again, then request it.",
+        )
     if not book:
         try:
             book = await get_single_book(

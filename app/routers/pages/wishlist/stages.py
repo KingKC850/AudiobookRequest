@@ -21,6 +21,7 @@ from app.internal.retry.job import is_running, scheduled_retry
 from app.internal.retry.pool import STAGES, StageRow, get_rows
 from app.internal.retry.state import retry_config
 from app.internal.series.job import scheduled_series_check
+from app.internal.sources import persist
 from app.routers.api.requests import delete_request as api_delete_request
 from app.routers.api.retry import (
     DeclineBody,
@@ -35,6 +36,7 @@ from app.routers.api.retry import (
     unapprove_request,
 )
 from app.util.db import get_session
+from app.util.log import logger
 from app.util.templates import catalog_response
 
 # How often the scheduler looks for work.
@@ -51,6 +53,12 @@ StageView = Literal["all", "pending", "searching", "downloading", "library", "de
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _ = app
+    try:
+        # store books (GraphicAudio, Soundbooth) carry their details in Config
+        with next(get_session()) as session:
+            persist.ensure_loaded(session)
+    except Exception as e:
+        logger.warning("Could not load store book details", error=str(e))
     scheduler = AsyncIOScheduler()
     scheduler.add_job(scheduled_retry, "interval", minutes=RETRY_CHECK_MINUTES)
     scheduler.add_job(

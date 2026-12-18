@@ -12,6 +12,8 @@
     narrator_term: str = "",
     sort: str = "relevance",
     sort_labels: dict[str, str] = {},
+    source: str = "audible",
+    source_labels: dict[str, str] = {},
     searched: bool = False,
 #}
 
@@ -20,7 +22,7 @@
     const onSearch = form => {
         // leave empty filters and the default order out of the address
         for (const el of form.querySelectorAll("input[name], select[name]")) {
-            if (!el.value || (el.name === "sort" && el.value === "relevance")) {
+            if (!el.value || (el.name === "sort" && el.value === "relevance") || (el.name === "source" && el.value === "audible")) {
                 el.disabled = true;
             }
         }
@@ -101,11 +103,22 @@
                 </button>
             </div>
             <details class="w-full text-sm"
-                     {% if title_term or author_term or narrator_term or not sort.__eq__("relevance") %}open{% endif %}>
+                     {% if title_term or author_term or narrator_term or not sort.__eq__("relevance") or not source.__eq__("audible") %}open{% endif %}>
                 <summary class="cursor-pointer opacity-70 select-none">
                     Filters and sorting
                 </summary>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+                    <label class="flex flex-col gap-1 sm:col-span-2">
+                        <span class="text-xs opacity-70">Source</span>
+                        <select name="source" class="select select-sm w-full">
+                            {% for key, label in source_labels.items() %}
+                                <option value="{{ key }}"
+                                        {% if key.__eq__(source) %}selected="selected"{% endif %}>
+                                    {{ label }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </label>
                     <label class="flex flex-col gap-1">
                         <span class="text-xs opacity-70">Title</span>
                         <input name="title"
@@ -147,6 +160,7 @@
                 </div>
                 <p class="text-xs opacity-60 pt-2">
                     Each filter narrows the search to that field. They work with or without the search box. To browse a series, open it from the series name under any of its books.
+                    GraphicAudio and Soundbooth Theater search the publisher's own store as well as its titles on Audible; books only the store sells are listed first, as one book even when the store sells it in parts.
                 </p>
             </details>
         </form>
