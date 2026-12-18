@@ -119,7 +119,9 @@ class LibraryIndex:
             return False
         if asin and asin.upper() in self.asins:
             return True
-        if any(_isbn(i) in self.isbns for i in isbns or [] if _isbn(i)):
+        # a book sold in parts has one ISBN per part: all of them must be there
+        wanted = [_isbn(i) for i in isbns or [] if _isbn(i)]
+        if wanted and all(i in self.isbns for i in wanted):
             return True
         # No Audible id on the library item, or a different edition's id (the
         # files of a release carry the id of the edition they were ripped from,

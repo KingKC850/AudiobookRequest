@@ -440,3 +440,19 @@ def test_library_book_in_parts() -> None:
     assert not index.owns(
         "ga-dune", "Dune [Dramatized Adaptation]", ["Frank Herbert"], dramatized=True
     )
+
+
+def test_library_needs_every_part_isbn() -> None:
+    index = LibraryIndex()
+    index.load([("X", "Part one", "Somebody", "9781648812989", "GraphicAudio")])
+    isbns = ["9781648812989", "9781648813009", "9781648813023"]
+    title = "The Final Empire [Dramatized Adaptation]"
+    authors = ["Brandon Sanderson"]
+    assert not index.owns("ga-mistborn01", title, authors, isbns=isbns, dramatized=True)
+    index.load(
+        [
+            ("X", f"Part {i}", "Somebody", isbn, "GraphicAudio")
+            for i, isbn in enumerate(isbns)
+        ]
+    )
+    assert index.owns("ga-mistborn01", title, authors, isbns=isbns, dramatized=True)
