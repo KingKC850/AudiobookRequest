@@ -397,3 +397,46 @@ def test_search_graphicaudio(
 def test_unknown_store_book_cannot_be_requested(admin_client: TestClient) -> None:
     response = admin_client.post("/api/requests/ga-nothing")
     assert response.status_code == 404
+
+
+def test_library_book_in_parts() -> None:
+    """Audiobookshelf holds a GraphicAudio book as one item per part, with
+    titles such as "Oathbringer (2 of 6) [Dramatized Adaptation] : ..."."""
+    index = LibraryIndex()
+
+    def part(n: int, total: int = 6) -> tuple[None, str, str, None, str]:
+        return (
+            None,
+            f"Oathbringer ({n} of {total}) [Dramatized Adaptation] : "
+            + "The Stormlight Archive 3 (Stormlight Archive)",
+            "Brandon Sanderson",
+            None,
+            "Macmillan Audio",  # wrong metadata on the real items
+        )
+
+    index.load([part(n) for n in range(1, 6)])
+    whole = "Oathbringer [Dramatized Adaptation]"
+    # part 6 missing: the whole book is not owned yet, part 2 is
+    assert not index.owns(
+        "ga-stormlight03", whole, ["Brandon Sanderson"], dramatized=True
+    )
+    assert index.owns(
+        "B0PART2",
+        "Oathbringer (2 of 6) [Dramatized Adaptation]",
+        ["Brandon Sanderson"],
+        dramatized=True,
+    )
+    assert not index.owns(
+        "B0PART6",
+        "Oathbringer (6 of 6) [Dramatized Adaptation]",
+        ["Brandon Sanderson"],
+        dramatized=True,
+    )
+    index.load([part(n) for n in range(1, 7)])
+    assert index.owns("ga-stormlight03", whole, ["Brandon Sanderson"], dramatized=True)
+    assert not index.owns("ga-x", whole, ["Somebody Else"], dramatized=True)
+    # the narrated parts of another book do not stand in for a dramatization
+    index.load([(None, f"Dune ({n} of 2)", "Frank Herbert") for n in (1, 2)])
+    assert not index.owns(
+        "ga-dune", "Dune [Dramatized Adaptation]", ["Frank Herbert"], dramatized=True
+    )
