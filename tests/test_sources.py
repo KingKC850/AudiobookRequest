@@ -713,3 +713,34 @@ def test_watching_a_graphicaudio_series(
     details = info.get("ga-stormlight0202")
     assert details is not None and details.parent == "ga-stormlight02"
     library_index.clear()
+
+
+def test_indexer_narrators_mark_the_dramatized_release() -> None:
+    book = _book(
+        "B0DDCXWCHM",
+        "Dawnshard [Dramatized Adaptation]",
+        ["Brandon Sanderson"],
+        ["Full Cast", "Dylan Lynch", "Robbie Gay", "Rebekah Amber"],
+    )
+    plain = "Dawnshard by Brandon Sanderson [ENG / M4B]"
+    # MyAnonamouse lists GraphicAudio as the narrator
+    assert _titles(strict_matches(book, [_torrent(plain, ["GraphicAudio"])])) == [plain]
+    # or the cast
+    cast = _torrent(plain, ["Dylan Lynch", "Robbie Gay"])
+    assert _titles(strict_matches(book, [cast])) == [plain]
+    # the narrated edition is still left alone
+    assert not strict_matches(book, [_torrent(plain, ["Kate Reading"])])
+
+
+def test_unlabelled_releases_of_a_dramatization_are_named() -> None:
+    from app.internal.matching.strict import unlabelled_dramatizations
+
+    book = _book(
+        "B0DDCXWCHM", "Dawnshard [Dramatized Adaptation]", ["Brandon Sanderson"]
+    )
+    plain = _torrent("Dawnshard by Brandon Sanderson [ENG / M4B]")
+    narrated = _torrent("Dawnshard by Brandon Sanderson", ["Kate Reading"])
+    assert not strict_matches(book, [plain])
+    assert unlabelled_dramatizations(book, [plain, narrated]) == [plain]
+    narrated_book = _book("B0X", "Dawnshard", ["Brandon Sanderson"])
+    assert unlabelled_dramatizations(narrated_book, [plain]) == []

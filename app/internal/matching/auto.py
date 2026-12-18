@@ -14,6 +14,7 @@ from app.internal.matching.strict import (
     query_title,
     strict_matches,
     surnames,
+    unlabelled_dramatizations,
 )
 from app.internal.models import ManualBookRequest, ProwlarrSource
 from app.internal.prowlarr.prowlarr import query_prowlarr
@@ -160,6 +161,13 @@ async def choose_auto_download(
     fallback = await _fallback_search(session, client_session, book, force_refresh)
     if fallback.source is None:
         fallback.note = f"{note}; {fallback.note}"
+        unlabelled = unlabelled_dramatizations(book, ranked)
+        if unlabelled:
+            fallback.note += (
+                f"; {len(unlabelled)} release(s) of this title do not say whether"
+                + " they are the dramatized edition (e.g. "
+                + f"'{unlabelled[0].title}'): pick one by hand"
+            )
     logger.info(
         "Fallback search finished",
         title=book.title,

@@ -55,8 +55,43 @@ _DRAMATIZED_RELEASE = (
     " dramatised ",
     " graphicaudio ",
     " graphic audio ",
+    " full cast ",
 )
 _GRAPHICAUDIO = (" graphicaudio ", " graphic audio ")
+
+
+def _cast_surnames(book: Book) -> list[str]:
+    return surnames([n for n in book.narrators or [] if "cast" not in n.lower()])
+
+
+def unlabelled_dramatizations(
+    book: Book, sources: list[ProwlarrSource]
+) -> list[ProwlarrSource]:
+    """Releases of a dramatized book's title and author that say nothing about
+    which production they are: no "dramatized" or "GraphicAudio" in the name
+    and no narrators from the indexer. Never grabbed automatically, since the
+    narrated edition looks the same, but worth naming to an admin."""
+    if not book_is_dramatized(book):
+        return []
+    title_re = title_regex(book.title)
+    authors = surnames(book.authors)
+    if title_re is None or not authors:
+        return []
+    wanted_parts = parts_named(book.title)
+    found: list[ProwlarrSource] = []
+    for source in sources:
+        meta = source.book_metadata
+        if meta.narrators:
+            continue
+        hay = norm(" ".join([source.title, *meta.authors]))
+        if not title_re.search(hay) or not any(f" {a} " in hay for a in authors):
+            continue
+        if any(m in hay for m in _DRAMATIZED_RELEASE):
+            continue
+        if not _parts_ok(wanted_parts, parts_named(source.title)):
+            continue
+        found.append(source)
+    return found
 
 
 def book_is_dramatized(book: Book) -> bool:
@@ -108,6 +143,9 @@ def strict_matches(
     dramatized = book_is_dramatized(book)
     # a cast list says nothing reliable about which production a release is
     narrators = [] if dramatized else surnames(book.narrators)
+    # ...but when an indexer lists a release's narrators, two of the book's
+    # own cast members there do mark the dramatized production
+    cast: set[str] = set(_cast_surnames(book)) if dramatized else set()
     wanted_parts = parts_named(book.title)
     if not title or title_re is None or not authors:
         return []
@@ -118,7 +156,9 @@ def strict_matches(
         hay = norm(" ".join([source.title, *meta.authors, *meta.narrators]))
         if not title_re.search(hay):
             continue
-        says_dramatized = any(m in hay for m in _DRAMATIZED_RELEASE)
+        says_dramatized = any(m in hay for m in _DRAMATIZED_RELEASE) or (
+            len(cast & set(surnames(meta.narrators))) >= 2
+        )
         says_graphicaudio = any(m in hay for m in _GRAPHICAUDIO)
         release_parts = parts_named(source.title)
         # "The Way of Kings Complete 1-5 Series, Graphic Audio": GraphicAudio
