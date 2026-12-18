@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.internal.library.index import LibraryIndex
-from app.internal.matching.strict import strict_matches
+from app.internal.matching.strict import search_title, strict_matches
 from app.internal.models import (
     Audiobook,
     BookMetadata,
@@ -457,3 +457,39 @@ def test_library_needs_every_part_isbn() -> None:
         ]
     )
     assert index.owns("ga-mistborn01", title, authors, isbns=isbns, dramatized=True)
+
+
+def test_dramatization_is_searched_without_its_note() -> None:
+    info.memo["ga-stormlight01"] = SourceInfo(source="graphicaudio", parts=5)
+    book = _book(
+        "ga-stormlight01",
+        "The Way of Kings [Dramatized Adaptation]",
+        ["Brandon Sanderson"],
+    )
+    assert search_title(book) == "The Way of Kings"
+    plain = _book("B003ZWFO7E", "The Way of Kings", ["Brandon Sanderson"])
+    assert search_title(plain) == "The Way of Kings"
+    assert parts_named("The Way of Kings 2of5") == {(2, 5)}
+
+
+def test_mam_style_graphicaudio_release() -> None:
+    """MAM files the whole GraphicAudio production as "The Way of Kings",
+    narrated by "GraphicAudio"; the parts as "The Way of Kings 2of5"."""
+    info.memo["ga-stormlight01"] = SourceInfo(source="graphicaudio", parts=5)
+    book = _book(
+        "ga-stormlight01",
+        "The Way of Kings [Dramatized Adaptation]",
+        ["Brandon Sanderson"],
+    )
+    sources: list[ProwlarrSource] = [
+        _torrent("The Way of Kings", narrators=["Michael Kramer", "Kate Reading"]),
+        _torrent("The Way of Kings 2of5", narrators=["GraphicAudio"]),
+        _torrent("The Way of Kings 1 of 5", narrators=["GraphicAudio"]),
+        _torrent("The Way of Kings", narrators=["GraphicAudio"]),
+    ]
+    for s in sources:
+        s.book_metadata.authors = ["Brandon Sanderson"]
+    matches = strict_matches(book, sources)
+    assert len(matches) == 1
+    assert matches[0].book_metadata.narrators == ["GraphicAudio"]
+    assert matches[0].title == "The Way of Kings"

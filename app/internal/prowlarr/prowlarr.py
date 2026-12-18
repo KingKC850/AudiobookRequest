@@ -13,6 +13,7 @@ from sqlmodel import Session, select
 from torf import BdecodeError, MetainfoError, ReadError, Torrent
 
 from app.internal.indexers.abstract import SessionContainer
+from app.internal.matching.strict import search_title
 from app.internal.models import (
     Audiobook,
     EventEnum,
@@ -268,7 +269,7 @@ async def query_prowlarr(
     only_return_if_cached: bool = False,
     query_override: str | None = None,
 ) -> list[ProwlarrSource] | None:
-    query = query_override or book.title
+    query = query_override or search_title(book)
 
     base_url = prowlarr_config.get_base_url(session)
     api_key = prowlarr_config.get_api_key(session)

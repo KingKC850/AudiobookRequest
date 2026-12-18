@@ -33,7 +33,8 @@ AUDIBLE_PUBLISHERS: dict[Source, str] = {
 PREFIXES: dict[Source, str] = {"graphicaudio": "ga-", "soundbooth": "sbt-"}
 
 _ASIN = re.compile(r"^(?:B0[A-Z0-9]{8}|\d{9}[\dX])$")
-_PART = re.compile(r" (\d{1,2}) of (\d{1,2})(?= )")
+# "1 of 5", and "2of5" as some releases write it
+_PART = re.compile(r" (\d{1,2}) ?of ?(\d{1,2})(?= )")
 _DRAMATIZED = (
     " dramatized ",
     " dramatised ",

@@ -27,6 +27,7 @@ from app.internal.matching.text import (
     query_title,
     surnames,
     title_regex,
+    without_notes,
 )
 from app.internal.models import Audiobook, ManualBookRequest, ProwlarrSource
 from app.internal.sources.ids import is_dramatized, parts_named
@@ -38,6 +39,7 @@ __all__ = [
     "norm",
     "person",
     "query_title",
+    "search_title",
     "strict_matches",
     "surnames",
     "title_regex",
@@ -60,6 +62,16 @@ def book_is_dramatized(book: Book) -> bool:
     if isinstance(book, Audiobook):
         return book.dramatized
     return is_dramatized(book.title, book.subtitle)
+
+
+def search_title(book: Book) -> str:
+    """What the indexers are searched for. A dramatization is searched without
+    its notes: "The Way of Kings [Dramatized Adaptation]" finds nothing on most
+    trackers, which file it as "The Way of Kings" by GraphicAudio. Strict
+    matching still tells the editions and parts apart."""
+    if book_is_dramatized(book):
+        return without_notes(book.title) or book.title
+    return book.title
 
 
 def _parts_ok(wanted: set[tuple[int, int]], found: set[tuple[int, int]]) -> bool:

@@ -14,6 +14,7 @@ from app.internal.indexers.configuration import (
     IndexerConfiguration,
     ValuedConfigurations,
 )
+from app.internal.matching.strict import search_title
 from app.internal.models import Audiobook, ManualBookRequest, ProwlarrSource
 from app.util.log import logger
 
@@ -88,7 +89,7 @@ class MamIndexer(AbstractIndexer[MamConfigurations]):
             return
 
         params = {
-            "tor[text]": book.title,
+            "tor[text]": search_title(book),
             "tor[main_cat]": [13],  # MAM audiobook category
             "tor[searchIn]": "torrents",
             "tor[srchIn][author]": "true",
