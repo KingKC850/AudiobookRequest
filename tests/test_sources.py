@@ -391,6 +391,7 @@ def test_search_graphicaudio(
         "bookCoverModalga_stormlight01" not in page.text
         or "getElementById" in page.text
     )
+    assert 'name="source"' in page.text
     assert 'value="graphicaudio"' in page.text
 
 

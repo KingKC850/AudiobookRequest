@@ -72,6 +72,18 @@
         <form class="flex flex-col gap-2 w-full"
               method="get"
               onsubmit="onSearch(this);">
+            <div class="join w-full" role="radiogroup" aria-label="Where to search">
+                {% for key, label in source_labels.items() %}
+                    <input class="join-item btn btn-sm flex-1"
+                           type="radio"
+                           name="source"
+                           value="{{ key }}"
+                           aria-label="{{ label }}"
+                           title="Search {{ label }}"
+                           {% if key.__eq__(source) %}checked="checked"{% endif %}
+                           onchange="if (this.form.q.value.trim() || this.form.title.value.trim() || this.form.author.value.trim()) this.form.requestSubmit();" />
+                {% endfor %}
+            </div>
             <div class="flex items-start w-full join">
                 <input name="q"
                        class="input join-item focus:z-10"
@@ -103,22 +115,11 @@
                 </button>
             </div>
             <details class="w-full text-sm"
-                     {% if title_term or author_term or narrator_term or not sort.__eq__("relevance") or not source.__eq__("audible") %}open{% endif %}>
+                     {% if title_term or author_term or narrator_term or not sort.__eq__("relevance") %}open{% endif %}>
                 <summary class="cursor-pointer opacity-70 select-none">
                     Filters and sorting
                 </summary>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
-                    <label class="flex flex-col gap-1 sm:col-span-2">
-                        <span class="text-xs opacity-70">Source</span>
-                        <select name="source" class="select select-sm w-full">
-                            {% for key, label in source_labels.items() %}
-                                <option value="{{ key }}"
-                                        {% if key.__eq__(source) %}selected="selected"{% endif %}>
-                                    {{ label }}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </label>
                     <label class="flex flex-col gap-1">
                         <span class="text-xs opacity-70">Title</span>
                         <input name="title"
@@ -160,7 +161,7 @@
                 </div>
                 <p class="text-xs opacity-60 pt-2">
                     Each filter narrows the search to that field. They work with or without the search box. To browse a series, open it from the series name under any of its books.
-                    GraphicAudio and Soundbooth Theater search the publisher's own store as well as its titles on Audible; books only the store sells are listed first, as one book even when the store sells it in parts.
+                    GraphicAudio and Soundbooth Theater (the buttons above the search box) search the publisher's own store as well as its titles on Audible; books only the store sells are listed first, as one book even when the store sells it in parts.
                 </p>
             </details>
         </form>
